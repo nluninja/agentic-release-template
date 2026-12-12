@@ -1,0 +1,106 @@
+# Deploy di PRODUZIONE: parte solo quando viene pushato un tag v* (SemVer vX.Y.Z).
+# Controlli prima del deploy:
+#   1. il tag deve essere SemVer valido (vX.Y.Z, eventualmente con -pre-release);
+#   2. il commit taggato deve essere già su main (niente release da branch non mergiati);
+#   3. la CI deve essere verde;
+#   4. l'environment "production" può richiedere l'approvazione di un revisore (vedi README).
+name: Deploy PROD
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  VERCEL_CLI_VERSION: "69"
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Il tag è SemVer?
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Il tag '$GITHUB_REF_NAME' non è nel formato vX.Y.Z."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Il commit taggato è su main?
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Il commit $GITHUB_SHA non è su main: si rilascia solo dopo il merge."
+            exit 1
+          fi
+
+  ci:
+    needs: guard
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID_PROD }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - name: Controlla i secrets
+        run: |
+          missing=""
+          [ -n "$VERCEL_TOKEN" ] || missing="$missing VERCEL_TOKEN"
+          [ -n "$VERCEL_ORG_ID" ] || missing="$missing VERCEL_ORG_ID"
+          [ -n "$VERCEL_PROJECT_ID" ] || missing="$missing VERCEL_PROJECT_ID_PROD"
+          if [ -n "$missing" ]; then
+            echo "::error::Secrets mancanti:$missing. Vedi README, sezione 'Secrets GitHub'."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Installa Vercel CLI
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
+
+      - name: Scarica la configurazione del progetto PROD
+        run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      - name: Build
+        env:
+          NEXT_PUBLIC_APP_ENV: production
+          NEXT_PUBLIC_APP_VERSION: ${{ github.ref_name }}
+        run: vercel build --prod --token="$VERCEL_TOKEN"
+
+      - name: Deploy
+        id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN" \
+            --meta githubCommitSha="$GITHUB_SHA" \
+            --meta githubCommitRef="$GITHUB_REF_NAME")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          {
+            echo "### 🚀 Deploy di PRODUZIONE completato"
+            echo ""
+            echo "- Versione: \`$GITHUB_REF_NAME\`"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- URL: $url"
+          } >> "$GITHUB_STEP_SUMMARY"

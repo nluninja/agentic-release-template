@@ -1,0 +1,43 @@
+name: 🐛 Bug
+description: Segnala un comportamento errato
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: ambiente
+    attributes:
+      label: Ambiente
+      options:
+        - Produzione
+        - Test
+        - Locale
+    validations:
+      required: true
+  - type: input
+    id: versione
+    attributes:
+      label: Versione / URL
+      description: Versione mostrata nell'app (es. v1.2.3) o URL del deploy.
+  - type: textarea
+    id: passi
+    attributes:
+      label: Passi per riprodurre
+      placeholder: |
+        1. Vai su ...
+        2. Clicca ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: atteso
+    attributes:
+      label: Comportamento atteso
+    validations:
+      required: true
+  - type: textarea
+    id: attuale
+    attributes:
+      label: Comportamento attuale
+      description: Includi messaggi di errore, screenshot o log (senza dati sensibili).
+    validations:
+      required: true

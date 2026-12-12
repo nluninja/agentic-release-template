@@ -1,0 +1,33 @@
+name: ✨ Nuova funzionalità
+description: Proponi una nuova funzionalità o un miglioramento
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema / bisogno
+      description: Quale problema risolve? Chi ne ha bisogno?
+    validations:
+      required: true
+  - type: textarea
+    id: soluzione
+    attributes:
+      label: Soluzione proposta
+      description: Come dovrebbe funzionare, dal punto di vista dell'utente.
+    validations:
+      required: true
+  - type: textarea
+    id: accettazione
+    attributes:
+      label: Criteri di accettazione
+      description: Cosa deve essere vero perché la funzionalità sia "fatta" (verificabile sul deploy di TEST).
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: note
+    attributes:
+      label: Note, alternative, riferimenti
