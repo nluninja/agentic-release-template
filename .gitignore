@@ -1,0 +1,34 @@
+# dipendenze
+node_modules/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# build e test
+build/
+coverage/
+
+# Vercel CLI
+.vercel/
+
+# variabili d'ambiente: si versiona solo l'esempio
+.env
+.env*.local
+.env.*
+!.env.example
+
+# log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# sistema operativo / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

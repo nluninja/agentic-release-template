@@ -1,0 +1,36 @@
+# CI: lint + typecheck + test + build.
+# - Gira su ogni Pull Request verso main (è il check "verify" richiesto dalla protezione di main).
+# - Su ogni push di feature/** e fix/** viene eseguita come primo job di "Deploy TEST"
+#   (workflow_call), così il deploy di test parte solo se la CI è verde.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
