@@ -32,3 +32,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# Claude Code: preferenze personali (settings.json invece è condiviso)
+.claude/settings.local.json
