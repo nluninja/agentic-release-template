@@ -367,16 +367,30 @@ sullo stesso branch.
 gh pr merge --squash --delete-branch
 ```
 
-**8. Release: tag SemVer + GitHub Release** (dopo un ok esplicito)
+**8. Release: PR di release, tag SemVer e GitHub Release** (dopo un ok esplicito)
 
-Aggiorna `CHANGELOG.md`, poi:
+Scelta della versione: `fix` → PATCH, `feat` → MINOR, breaking change → MAJOR;
+se non esiste ancora nessun tag, si parte da `v0.1.0`.
+
+Le voci del CHANGELOG si scrivono nella PR di ogni modifica, sotto
+`[Non rilasciato]`. Al momento del rilascio si apre una piccola PR che le
+sposta sotto la nuova versione:
+
+```bash
+git switch main && git pull --ff-only origin main
+git switch -c release/v1.3.0
+# in CHANGELOG.md: [Non rilasciato] → [1.3.0] - AAAA-MM-GG
+git commit -am "chore(release): v1.3.0"
+git push -u origin release/v1.3.0
+gh pr create --base main --fill && gh pr merge --squash --delete-branch
+```
+
+Poi tag e Release sul commit di `main`:
 
 ```bash
 git switch main && git pull --ff-only origin main
 gh release create v1.3.0 --target main --title "v1.3.0" --generate-notes
 ```
-
-Scelta della versione: `fix` → PATCH, `feat` → MINOR, breaking change → MAJOR.
 
 **9. Deploy di PRODUZIONE**
 
@@ -427,6 +441,14 @@ Sì: su GitHub Actions apri l'esecuzione di *Deploy PROD* del tag e usa
 Sì. I workflow chiedono solo che esistano gli script `lint`, `typecheck`,
 `test` e `build` e che Vercel sappia costruire il progetto (`vercel build`).
 Aggiorna `framework` in `vercel.json`.
+
+**Posso affidare il progetto a un coding agent?**
+Sì: `AGENTS.md` gli dice cosa fare a ogni passo. Alla prima sessione l'agent
+controlla se il repository è configurato e, se manca qualcosa, avvia un
+*setup guidato*: fa ciò che i suoi strumenti permettono chiedendo conferma, e
+per i segreti ti chiede di lanciare tu `gh secret set`, senza mai farteli
+incollare in chat. Gli servono `git` e `gh` autenticati e accesso a internet;
+per creare i progetti Vercel anche la Vercel CLI con `vercel login` già fatto.
 
 **Perché `CLAUDE.md` contiene solo `@AGENTS.md`?**
 Claude Code legge `CLAUDE.md` e la riga `@AGENTS.md` importa le regole
