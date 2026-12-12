@@ -20,7 +20,14 @@ solo con il repository corrente.
 ## 0. Prima di iniziare: il repository è configurato?
 
 Alla **prima sessione** su un repository, e ogni volta che un deploy fallisce
-con `Secrets mancanti`, controlla la configurazione:
+con `Secrets mancanti` o `Project not found`, controlla la configurazione.
+Il modo più rapido è:
+
+```bash
+npm run doctor     # solo lettura: segnala cosa manca, non modifica nulla
+```
+
+Gli stessi controlli, uno per uno:
 
 ```bash
 gh auth status                                                  # gh autenticato?
@@ -33,28 +40,56 @@ Secrets attesi: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_TEST`,
 `VERCEL_PROJECT_ID_PROD`. Se `gh secret list` o `rulesets` rispondono con un
 errore di permessi, non sei amministratore: chiedi all'utente di verificare lui.
 
+Se la **creazione** del ruleset risponde `403` con *Upgrade to GitHub Pro*
+(repository privato con piano gratuito: la lettura invece risponde solo con
+una lista vuota), la protezione di `main` non si può attivare: spiega
+all'utente le tre strade del README §5.3 e **lascia scegliere lui**. Se sceglie
+di proseguire senza, prosegui: le regole di questo file restano vincolanti
+anche senza protezione tecnica (niente push diretti su `main`).
+
 Se manca qualcosa, **non andare avanti con il flusso e non aggirare il
 problema**. Avvia il **setup guidato**, seguendo i passi 2-5 del `README.md`:
 
 1. Spiega all'utente cosa manca e cosa serve, in una frase per punto.
-2. Fai tu ciò che i tuoi strumenti già autenticati permettono, **chiedendo
+2. **Chiedi dove devono stare i progetti Vercel** (account personale o team),
+   se l'utente non l'ha già detto. Con un team, usa `--scope <slug-del-team>`
+   in **ogni** comando `vercel` (`project create`, `link`, `inspect`,
+   `project protection`); `vercel teams ls` elenca gli slug.
+3. Fai tu ciò che i tuoi strumenti già autenticati permettono, **chiedendo
    conferma prima di ogni azione**:
    - progetti Vercel, solo se `vercel whoami` risponde (l'utente ha già fatto
-     `vercel login`): `vercel project add <nome>-test` e `vercel project add <nome>`;
-     gli ID si leggono con `vercel link --yes --project <nome>` in una cartella
-     temporanea (`.vercel/project.json`), poi la cartella va cancellata;
+     `vercel login`): `vercel project create <nome>-test` e
+     `vercel project create <nome>`; gli ID si leggono con
+     `vercel link --yes --project <nome>` in una cartella temporanea
+     (`.vercel/project.json`), poi la cartella va cancellata;
+   - Deployment Protection del progetto PROD (README §2.6): controlla con
+     `vercel project protection status <nome>`; se protegge anche la
+     produzione, chiedi all'utente se il sito deve essere pubblico e, solo
+     con il suo ok, lancia il comando del README §2.6;
    - secrets non sensibili (`VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_*`):
      `gh secret set NOME --body "<valore>"`;
    - environment, ruleset e impostazioni di merge, con i comandi del README.
-3. Per i **valori segreti** (es. `VERCEL_TOKEN`) **non chiedere mai di
-   incollarli in chat**. Chiedi all'utente di creare il token su Vercel e di
-   lanciare lui, nel suo terminale:
+4. Per i **valori segreti** (es. `VERCEL_TOKEN`) **non chiedere mai di
+   incollarli in chat** e non impostarli tu. Spiega all'utente:
+   - come creare il token: **Account Settings → Tokens → Create Token**, con
+     *Scope* sullo **stesso team (o account) dei progetti**: un token con lo
+     scope sbagliato fa fallire il deploy con `Project not found`;
+   - dove salvarlo: la pagina web
+     `https://github.com/<owner>/<repo>/settings/secrets/actions` (scrivi
+     l'URL completo del repository corrente). In alternativa può lanciare lui
+     `gh secret set VERCEL_TOKEN` nel suo terminale: avvisalo che il comando
+     aspetta l'input senza mostrarlo, quindi sembra bloccato.
+
+   Quando l'utente dice di averlo fatto, **verifica la data** prima di
+   rilanciare qualcosa:
    ```bash
-   gh secret set VERCEL_TOKEN
+   gh secret list --json name,updatedAt --jq '.[] | select(.name=="VERCEL_TOKEN") | .updatedAt'
    ```
-   (il comando chiede il valore senza mostrarlo). Se l'utente incolla comunque
-   un segreto in chat, non usarlo: digli di revocarlo e crearne uno nuovo.
-4. Alla fine ripeti i controlli qui sopra e riassumi cosa è configurato e cosa no.
+   Se la data non è di pochi minuti fa, il secret non è stato salvato: dillo
+   all'utente invece di rilanciare. Se l'utente incolla comunque un segreto in
+   chat, non usarlo: digli di revocarlo e crearne uno nuovo.
+5. Alla fine ripeti i controlli (`npm run doctor`) e riassumi cosa è
+   configurato e cosa no.
 
 Il setup guidato non autorizza deploy manuali: anche a setup incompleto, il
 deploy lo fanno solo i workflow.
@@ -147,6 +182,8 @@ Se la PR è già aperta, il workflow pubblica lo stesso URL anche come commento
 Se il deploy fallisce:
 
 - con `Secrets mancanti` → torna al §0 (setup guidato);
+- con `Project not found` → quasi sempre il token ha lo scope sbagliato
+  (account invece del team): §0 punto 4, poi `gh run rerun <id-run> --failed`;
 - per un errore di build o di test → correggi e ripusha;
 - per un errore che non capisci → fermati, mostra all'utente l'errore
   (`gh run view <id-run> --log-failed`) e chiedi.
@@ -261,8 +298,20 @@ gh run watch <id-run> --exit-status
 ```
 
 Riporta all'utente l'esito e l'URL (nel riepilogo del job o con il comando
-del §5, usando `environment=production`). Se il deploy fallisce **non
-ritentare e non cancellare il tag**: mostra l'errore e chiedi.
+del §5, usando `environment=production`). Quello è l'URL del singolo deploy:
+per l'**URL stabile** leggi gli alias, senza dare per scontato
+`<nome>.vercel.app` (può appartenere a un altro progetto):
+
+```bash
+vercel inspect <url-del-deploy> --scope <slug-del-team>    # sezione "Aliases"
+```
+
+Al primo deploy di produzione apri l'URL stabile (es. `curl -sI <url>`): se
+risponde con un redirect al login di Vercel, la produzione è protetta (§0,
+Deployment Protection) e va detto all'utente.
+
+Se il deploy fallisce **non ritentare e non cancellare il tag**: mostra
+l'errore e chiedi.
 
 ## Divieti
 
@@ -304,6 +353,7 @@ Una conferma vale per l'azione per cui è stata data: un "ok" al merge non è un
 |---|---|
 | Avvio in locale | `npm run dev` |
 | Tutti i controlli | `npm run check` |
+| Configurazione del repository | `npm run doctor` |
 | Build di produzione locale | `npm run build` |
 | Stato dei workflow | `gh run list` / `gh run watch <id> --exit-status` |
 | Log di un job fallito | `gh run view <id> --log-failed` |
